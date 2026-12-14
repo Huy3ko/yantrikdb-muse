@@ -2,43 +2,74 @@
 
 Personal memory must never become a credential store, and transient
 runtime/notification text must never become personal knowledge.
+
+Policy (v0.2): a record whose text contains a detected secret is refused
+entirely rather than stored redacted, and no fingerprint/hash of the
+unscrubbed text is ever persisted. Scrubbing is still applied to recall
+queries and correction reasons, where refusing would break the operation
+and the scrubbed form is what gets stored/logged.
 """
 from __future__ import annotations
 
 import re
 
 _SECRET_PATTERNS = [
-    # key=value style secrets
-    re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|password|passwd|secret|bearer)\b\s*[:=]\s*\S+"),
+    # Authorization header / bearer scheme
+    re.compile(r"(?i)\bauthorization\s*:\s*(?:bearer|basic|token)\s+\S+"),
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"),
+    # key=value / key: value / "key is value" style secrets
+    re.compile(
+        r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|password|passwd|"
+        r"secret|private[_-]?key)\b\s*(?:[:=]|\bis\b)\s*\S+"),
+    # URL query parameters carrying secrets: ?token=...&api_key=...
+    re.compile(r"(?i)([?&](?:token|api[_-]?key|secret|password|auth)=)[^&\s]+"),
     # Telegram bot tokens: digits:35ish chars
     re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{30,}\b"),
-    # OpenAI/Anthropic/GitHub style keys
-    re.compile(r"\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"),
-    # Long hex/base64 blobs that look like keys (40+ chars, mixed classes)
-    re.compile(r"\b(?=[A-Za-z0-9+/=_-]*\d)(?=[A-Za-z0-9+/=_-]*[A-Za-z])[A-Za-z0-9+/=_-]{40,}\b"),
+    # OpenAI/Anthropic/GitHub/Slack style keys
+    re.compile(r"\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|"
+               r"github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"),
     # JWTs
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b"),
     # IBAN
     re.compile(r"\b[A-Z]{2}\d{2}(?:\s?\d{4}){3,}\s?\d{0,4}\b"),
+    # Long mixed-class blobs that look like keys (40+ chars). Pure hex is
+    # excluded: commit hashes / SHA-256 digests are not secrets and were a
+    # false positive in review F18. Trade-off documented in
+    # docs/privacy-and-security.md.
+    re.compile(r"\b(?=[A-Za-z0-9+/=_-]*\d)(?=[A-Za-z0-9+/=_-]*[A-Za-z])"
+               r"(?![0-9a-fA-F]+\b)[A-Za-z0-9+/=_-]{40,}\b"),
 ]
 
-_RUNTIME_MARKERS = (
+_RUNTIME_BRACKETS = (
     "[background message handoff]", "[proactive handoff]", "[subagent task]",
-    "internal delivery event", "browser task handoff", "runtime:",
-    "heartbeat", "cron job", "scheduled task fired", "notification:",
-    "tool result", "system reminder", "<system-reminder",
+    "[escaped: system-reminder",
 )
+# Label-style markers only at line start, so ordinary prose
+# ("the heartbeat monitor was normal") is not refused (review F18).
+_RUNTIME_LABELS = re.compile(
+    r"(?im)^\s*(?:internal delivery event|browser task handoff|"
+    r"system reminder|tool result|notification|heartbeat|runtime)\s*:")
+_RUNTIME_PHRASES = re.compile(r"(?i)\b(?:cron job fired|scheduled task fired)\b")
 
 
 def scrub_text(text: str) -> tuple[str, bool]:
     """Return (cleaned_text, was_scrubbed). Secrets are replaced, not stored."""
     cleaned = text
     for pattern in _SECRET_PATTERNS:
-        cleaned = pattern.sub("[REDACTED]", cleaned)
+        if pattern.groups:  # URL-param pattern keeps "?token=" prefix
+            cleaned = pattern.sub(r"\1[REDACTED]", cleaned)
+        else:
+            cleaned = pattern.sub("[REDACTED]", cleaned)
     return cleaned, cleaned != text
+
+
+def contains_secret(text: str) -> bool:
+    return scrub_text(text)[1]
 
 
 def classify_runtime_message(text: str) -> bool:
     """True if the text looks like transient runtime/notification content."""
     lowered = text.strip().lower()
-    return any(marker in lowered for marker in _RUNTIME_MARKERS)
+    if any(marker in lowered for marker in _RUNTIME_BRACKETS):
+        return True
+    return bool(_RUNTIME_LABELS.search(text) or _RUNTIME_PHRASES.search(text))
