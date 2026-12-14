@@ -16,12 +16,13 @@ external store is pull-only: the agent must actively call it. This project
 therefore ships three things together:
 
 1. **Adapter** (`src/yantrikdb_muse/`) — record / recall / correct / forget /
-   think / conflicts / digest / stats, Markdown export/import with
-   idempotent sync, secret scrubbing, sensitivity tiers.
+   history / think / conflicts / digest / stats / backup / restore,
+   Markdown snapshot export + additive import, secret refusal, sensitivity
+   tiers enforced on every read path with safe defaults.
 2. **Memory contract skill** (`skills/persistent-memory/`) — imperative
    standing instructions that make pull-based memory reliable.
-3. **Maintenance script** (`scripts/maintenance.py`) — scheduled `think()`
-   with a plain-language report; silent when nothing needs attention.
+3. **Maintenance** (`yantrikdb-muse-maintenance`) — scheduled `think()`
+   with a plain-language report; prints nothing when clean.
 
 Local-first, no server, no paid embedding/inference APIs. The engine runs
 embedded with its bundled embedder.
@@ -47,7 +48,7 @@ from yantrikdb_muse import MuseMemory
 mem = MuseMemory("~/.yantrikdb-muse/memory.db")
 mem.record("Maria wohnt in Hamburg.", sensitivity="normal")
 print(mem.recall("Wo wohnt Maria?"))
-print(mem.digest())          # conflicts + triggers + stats, one call
+print(mem.digest())          # read-only: conflicts + triggers + stats
 print(mem.export_markdown()) # portable archive
 ```
 
@@ -62,5 +63,5 @@ print(mem.export_markdown()) # portable archive
 
 ## Status
 
-Experimental `v0.1.0-alpha`. Adapter MIT-licensed; the YantrikDB engine is
+Experimental `v0.2.0-alpha`. Adapter MIT-licensed; the YantrikDB engine is
 licensed separately (AGPL-3.0 at time of writing).
