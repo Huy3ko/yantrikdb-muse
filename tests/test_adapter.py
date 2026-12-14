@@ -64,16 +64,17 @@ def test_runtime_pollution_refused(mem):
 def test_secret_scrubbing(mem):
     cleaned, scrubbed = scrub_text("token is 123456789:AAEabcdefghijklmnopqrstuvwxyz0123456789")
     assert scrubbed and "[REDACTED]" in cleaned
-    res = mem.record("The wifi password=supersecret123 for the guest network")
-    hits = mem.recall("guest network wifi")
-    assert all("supersecret123" not in h["text"] for h in hits)
-    assert res["scrubbed"] is True
+    # v0.2 policy: records containing detected secrets are refused
+    # entirely; no redacted copy and no fingerprint is stored.
+    with pytest.raises(ScrubbedInput):
+        mem.record("The wifi password=supersecret123 for the guest network")
 
 
 def test_sensitivity_tiers(mem):
     mem.record("Alex takes medication X every morning.", sensitivity="private")
     assert mem.recall("medication", include_private=True)
-    assert not [h for h in mem.recall("medication", include_private=False)
+    # Safe default: private excluded unless explicitly included.
+    assert not [h for h in mem.recall("medication")
                 if "medication X" in h["text"]]
 
 
@@ -93,7 +94,7 @@ def test_backup_and_restore(tmp_path, mem):
     assert hits and "green" in hits[0]["text"]
 
 
-def test_markdown_sync_idempotent(mem):
+def test_markdown_snapshot_idempotent(mem):
     mem.record("Alex lives in Berlin.")
     md = mem.export_markdown()
     first = mem.import_markdown(md)
