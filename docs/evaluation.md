@@ -14,8 +14,8 @@ startup per test store):
 - genuine contradiction surfaces via think() trigger/conflicts
 - compatible facts produce no false contradiction
 - runtime/notification text refused; secrets scrubbed before storage
-- sensitivity tiers enforced at recall (`--no-private`)
-- restart persistence; backup/restore; Markdown sync idempotent
+- sensitivity tiers enforced at recall (v0.1; all paths since v0.2)
+- restart persistence; backup/restore; Markdown snapshot idempotent
 - digest/stats; unavailable-engine raises `MemoryUnavailable`
 
 ## Behavioural check
@@ -39,8 +39,9 @@ load); think() ~0.01 s on a small store.
   sluggish; a long-lived process or service would help.
 - **Markdown export is lossy**: facts and sensitivity survive; graph,
   decay, scores and history do not. It is an archive, not a full restore.
-- **Embedder identity** returns `None` with the bundled embedder in
-  0.29.0, weakening health checks.
+- **Embedder identity**: an earlier draft claimed it returns `None`
+  with the bundled embedder; independent review showed it returns
+  name/digest/dim in 0.29.0. Claim corrected in v0.2.
 - German recall worked with the bundled embedder on short facts, but no
   systematic German benchmark exists yet; multilingual embedder comparison
   is future work.
@@ -51,3 +52,21 @@ Markdown wins on availability (always injected, zero calls). YantrikDB
 wins on contradiction surfacing, correction history, scored/explained
 recall, and structured maintenance. The adapter keeps both; neither alone
 is the whole answer on this platform.
+
+## v0.2.0-alpha (2026-12-14, after independent review)
+
+Vela's independent review reproduced 19 findings (F1-F19) against
+v0.1.0-alpha; all were confirmed and fixed, each with a regression test
+in `tests/test_regressions.py`: privacy policy on every read path with
+separate `never_proactive` semantics, scrubbed recall queries/correction
+reasons, validation parity in `correct()`, exact Markdown round-trip
+(tiers + multi-line, section-gated import), honest snapshot scope instead
+of claimed sync, correction hash update, sensitivity-aware dedup,
+lock-file cross-process dedup, read-only digest surfacing pending
+triggers, verified atomic backup/restore, full CLI, silent maintenance,
+recall over-fetch, scrubber precision, and refusal of secret-bearing
+records (no fingerprint of unscrubbed text is stored). Engine range
+pinned `>=0.29,<0.30`; all engine calls wrapped.
+
+Still not verified: live Muse runtime behaviour of the contract
+(skill loading, agent discipline) — that can only be observed in use.
