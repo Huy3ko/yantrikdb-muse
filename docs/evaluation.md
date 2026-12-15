@@ -114,8 +114,35 @@ Still not verified: live Muse runtime behaviour of the contract
   recall Hit@1 6/10 with the bundled embedder, skill ships as a folder
   copy (not in the wheel), Windows store lock is a no-op. Hence
   0.3.1-alpha, not 1.0.0-rc.1.
-- Suite on engine 0.29.0: 84 passed, 1 failed
-  (test_b2_concurrent_writer_no_silent_loss under full-suite load;
-  passes in isolation in 7.4 s — timing flake, not hidden). New
-  phase-2 + native tests also pass on engine 0.30.0 (10/10); full
-  suite on 0.30.0 was verified in phase 1.
+- Suite on engine 0.29.0: 84 passed, 1 failed. CORRECTION
+  (2026-12-15, Vela/Helper review): calling the concurrent-writer
+  failure a "timing flake" was wrong. Isolated, it failed 11/15 runs
+  on both engines with child SIGBUS. A one-off green full-suite run
+  is not release evidence. See v0.4.0-alpha below.
+
+## v0.4.0-alpha (2026-12-15, Vela/Helper review fixes)
+
+- SIGBUS root-cause isolation (engine 0.29.0, synthetic stores):
+  old code fork+restore without barrier 4/8 child SIGBUS; spawn 0/8;
+  stdlib-sqlite backup against live WAL with spawn writer 0/6;
+  barrier-serialised fork/spawn 0/12. Conclusion: unserialised
+  constructor-open vs restore sidecar swap with fork-inherited WAL
+  -shm mapping, not stdlib backup alone and not a timing flake.
+  New exclusive contract: fork+restore 0/8 crashes in that probe,
+  but the isolated concurrent test still SIGBUSed 1/15 — idle open
+  handles (parent + writer) mmap the -shm restore deletes. Restore
+  now refuses with any open handle (registry across processes);
+  concurrent test asserts refusal, writer completion, then restore.
+- Regression tests: tests/test_review_v031.py (20 tests: F3 derived
+  privacy incl. consolidation tier inheritance, F4 lifecycle, F1/F2
+  lock contract and aliases, F5 identity validation matrix).
+- Suite (final code): 105 passed on engine 0.29.0 and 105 passed
+  on engine 0.30.0.
+- Isolated concurrent-writer loop: lock-only fix 14/15 (one SIGBUS);
+  after exclusive-restore refusal 44/45 across three 15-run loops
+  (one SIGBUS in the first loop, then 15/15 and 15/15). The residual
+  crash is not hidden: multi-process engine handles around WAL
+  sidecars remain an upstream hazard (docs/upstream-findings.md).
+  Explicit handle close was added to CLI/maintenance/test writers.
+- Still unverified: live Muse runtime behaviour; acceptance by
+  Vela/Helper pending. Personal store remains paused.
