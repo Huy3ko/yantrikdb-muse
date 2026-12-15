@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.2.1-alpha (2026-12-14)
+
+Blocker fixes from the joint Vela + Helper re-review (B1-B3), with
+regression tests in tests/test_blockers.py.
+
+- B1: credential detection is now layered and consistent — key-name
+  detection including env-var style names (`DB_PASSWORD`,
+  `OPENAI_API_KEY`, `client_secret`, bare `token:`/`credentials:`) plus
+  value-shape detection, with prose false positives ("password is
+  required", "secret: a recipe") excluded. Best-effort only; no
+  detection guarantee is claimed in the docs.
+- B2: restore holds the store lock, validates the backup is a
+  YantrikDB store (schema check) before replacing, keeps `.bak` via
+  the online backup API, cleans sidecars, rolls back on open failure,
+  and stale handles refuse further use instead of silently losing
+  writes or serving pre-rollback rows.
+- B3: correct() duplicate guard; Markdown export ensure_ascii + split
+  on \n (Unicode line separators round-trip); pending triggers fetched
+  with limit=1000; backup(dest=live store) refused; flock errors raise
+  MemoryUnavailable; recall over-fetch grows adaptively against dense
+  private crowding; README/evaluation doc drift fixed.
+
 ## v0.2.0-alpha (2026-12-14)
 
 Fixes from Vela's independent review (F1-F19), all with regression tests.
