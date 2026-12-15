@@ -1,96 +1,86 @@
 # Upstream findings for Vela / YantrikDB maintainers
 
-Engine defects and unclear API contracts found while fixing the
-Vela/Helper v0.3.1 review (2026-12-15). Verified on engine 0.29.0 and
-0.30.0 with isolated synthetic stores. The adapter works around each
-item; none of these workarounds should have to exist.
+Corrected after the Vela/Helper acceptance review of v0.4.0-alpha
+(2026-12-15, issue #2). **No genuinely new engine defect was
+confirmed.** Items below are contract clarifications and
+feature requests, most already tracked upstream. The adapter works
+around each; none of the workarounds should have to exist.
 
-## 1. Idempotency claim survives forget/correct and silently swallows writes (P0)
+## 1. Idempotency claims are immutable — intended contract, not a defect
 
-`record(text, idempotency_key=K)` → rid A; `forget(A)`;
-`record(text, idempotency_key=K)` returns rid A again, but the store
-has 0 live rows. Same after `correct(A, new_text)`:
-re-recording the old text with the same key returns A's rid while the
-row holds the corrected text.
+Engine `idempotency.rs` explicitly documents: claims are immutable,
+`forget()` deliberately does not clean them, retrying the same key
+returns the tombstoned rid, and re-recording forgotten content uses
+a **new key**. The old Muse content-hash persistent key was an
+adapter misuse; v0.4 fixed it with fresh per-operation keys, hash
+dedup under lock, and read-back verification.
 
-The claim apparently binds to the rid forever, regardless of
-tombstone/revision state, and the API gives no signal that nothing
-was written (no `deduplicated` flag, no error). A caller that binds
-the key to content — the natural reading of "idempotency key" — loses
-writes silently.
+Remaining ask is contract/UX only: an optional status field
+(created / deduplicated / tombstoned) would make the contract
+harder to misuse.
 
-Adapter workaround: fresh per-operation key + hash-index dedup under
-lock + read-back verification of every write.
+## 2. Derived data has no sensitivity contract — host feature request
 
-Ask: define the contract. Options: claim expires on forget; claim
-scoped to (key, payload hash) with conflict error on mismatch;
-return a status distinguishing created / deduplicated / tombstoned.
+The engine has no sensitivity-tier concept; raw entity/trigger/
+conflict surfaces are its contract, not a defect:
 
-## 2. Derived data has no sensitivity/provenance contract (P0 for hosts)
-
-- `search_entities` / `entity_profile` return entity names, mention
-  counts, domains and timestamps derived from *all* records,
-  including ones a host considers private, and entity rows survive
+- `search_entities` / `entity_profile` return names, counts, domains
+  and timestamps derived from all records; entity rows survive
   `forget()` of their only source record.
 - `think()` triggers embed source record text verbatim
   (`context.text_a/text_b/snippet_a/snippet_b`, entity name in
   `reason`); `get_pending_triggers` persists and returns the same.
   `get_conflicts` `detection_reason` embeds record values.
+- Consolidation summaries copy source text without sensitivity
+  metadata (hosts must inherit tiers from `evidence_ids` /
+  `consolidated_from` themselves).
 
-A host with sensitivity tiers cannot surface any of these without
-re-deriving visibility itself. Adapter workaround: recompute entity
-visibility from live visible records, strip text-bearing fields,
-redact triggers whose sources are hidden.
+Ask: a redacted trigger/conflict form (ids + type + similarity, no
+text), visibility/redaction hooks, and entity cleanup on forget.
+Overlaps open #88 and research #356.
 
-Ask: sensitivity/surface scoping in the engine, or at minimum a
-redacted trigger/conflict form (ids + type + similarity, no text)
-and entity garbage collection / visibility tied to live mentions.
-
-## 3. No public backup/checkpoint API; foreign-sqlite WAL hazard (P0/P1)
+## 3. No public backup/checkpoint API — feature request; SIGBUS already tracked
 
 There is no engine backup, checkpoint or export-single-file API.
-Hosts must either copy db+wal+shm files or use a second SQLite
-library against the live WAL. The latter is a reproducible SIGBUS
-in our concurrent restore test (11/15 isolated failures, both
-engines; crash in stdlib `sqlite3` `src.backup()` during restore
-while another process writes via the engine; cf. engine #225 on two
-SQLite libraries unlinking `-shm`/`-wal`).
+Hosts must copy db+wal+shm files or use a second SQLite library
+against the live WAL. The foreign-SQLite/SIGBUS hazard is already
+tracked by #225/#345/#429/#372 — not new. The old adapter's
+stdlib-on-live-WAL use was an adapter error, fixed in v0.4
+(exclusive lock, byte-snapshot under lock, online-backup only on
+copies, restore refuses open handles). Optionally cite the Muse
+reproduction (11/15 isolated SIGBUS pre-fix, 30/30 clean per engine
+post-fix) in #429.
 
-Adapter workaround: exclusive lock for every operation; byte-snapshot
-store files under the lock; run the online-backup API only against
-the snapshot copy; never stdlib-sqlite against the live store.
+Ask: native `backup(path)` / `checkpoint()` API and a documented
+contract for external file copies.
 
-Ask: native `backup(path)` / `checkpoint()` API, and a documented
-contract for external file copies (when is db+wal+shm copy safe?).
+## 4. Schema/embedder open leniency — largely intentional engine policy
 
-## 4. Restore/open accepts foreign schema and embedder identity silently
-
-A store with `meta.schema_version='999'` opens and stays 999;
-missing `schema_version` is rewritten to 56; `embedder_name` /
-`embedder_dim` tampering is accepted. `embedder_identity()` reports
-the bundled embedder regardless of what meta claims, so a host
-cannot detect mismatch from the API alone without reading meta
-itself (which requires the foreign-sqlite access of item 3).
-
-Adapter workaround: strict meta validation on snapshot copies
-(schema whitelist, complete embedder name/digest/dim, identity match
-against target and against the opened restored store, rollback on
-mismatch).
-
-Ask: open-time validation with explicit errors for unsupported
-schema / embedder mismatch, or a documented migration policy.
+- `schema_version='999'` acceptance is intentional MAX-stamp
+  behavior (engine migration tests assert open must not rewind a
+  future stamp); missing-version leniency is documented engine
+  policy. Not a defect. The adapter's strict whitelist on restore
+  is a legitimate host choice.
+- `embedder_identity()` **does read meta** (verified 0.29/0.30:
+  tampered `embedder_name='other-model'` is reported as such). An
+  earlier claim to the contrary was wrong and is retracted.
+- Remaining ask is policy/feature: optional open-time validation
+  with explicit errors for unsupported schema / embedder mismatch
+  (compare #117/#317/#406).
 
 ## 5. Smaller contract questions
 
-- `recall_text` side effects: review probe showed no persistent
-  counter/demand writes for this API on 0.29/0.30, contradicting
-  earlier demand-log assumptions. Which recall entry points write,
-  and is there a guaranteed read-only form (`skip_reinforce`)?
+- `recall_text`: demand rows are logged for **miss** queries
+  (`recall_demand`); hit probes showed no access_count /
+  recall_impressions change. Open question: which queries log
+  demand, and does any recall entry point reinforce? A guaranteed
+  read-only form (`skip_reinforce`) would settle it.
 - `get_pending_triggers(limit=10)` default silently truncates; no
   total count or pagination cursor.
-- Entity extraction timing: entities appear on write in our probes,
-  docs elsewhere imply maintenance-time extraction. Which is
-  contractual?
+- Entity extraction is **maintenance/think-time**: probes on 0.29
+  and 0.30 show `memory_entities`/`entities` empty after `record`,
+  populated only after `think()`. (An earlier claim of write-time
+  extraction was wrong.)
 - `forget()` return value for unknown/already-forgotten rids, and
   whether derived rows (entities, triggers, conflicts) are cleaned
   up or intentionally retained.
