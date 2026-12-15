@@ -1,7 +1,12 @@
 # Operations
 
 ## Install / upgrade
-`pip install .` in a venv. Engine range pinned `yantrikdb>=0.29,<0.30`.
+`pip install .` in a venv. Engine range pinned `yantrikdb>=0.29,<0.31` (0.29.0 and 0.30.0 both
+verified with the full suite). Migration 0.29 -> 0.30: schema stays v56;
+upgrade the package in the venv, keep the same store, run
+`yantrikdb-muse stats` and one maintenance pass to verify. Take a
+`backup` first; restore refuses stores whose embedder dimension does
+not match.
 Store dimension is fixed at creation by the embedder; do not swap
 embedders on a live store. The memory-contract skill in
 `skills/persistent-memory/` is installed into Muse separately (copy the
@@ -28,7 +33,9 @@ default export contains only the normal tier.
 
 ## Maintenance
 Schedule `yantrikdb-muse-maintenance` weekly (Muse cron). It runs
-`think()` (the only place it runs automatically), then a read-only,
+`think()` with personality derivation off (the only place it runs
+automatically; no artificial beliefs/confidence/feedback labels are
+created), then a read-only,
 privacy-filtered digest. A clean run prints **nothing** and exits 0, so
 notification wiring stays silent; findings print in plain language;
 errors go to stderr with exit 2.
@@ -37,3 +44,7 @@ errors go to stderr with exit 2.
 `yantrikdb-muse stats` — active memories, open conflicts, pending
 triggers, store path, embedder identity (name/digest/dim as recorded by
 the engine).
+
+A missing store is an error (exit 2, nothing created), as is a corrupted
+store — maintenance never masks a lost store by initialising an empty
+one.
