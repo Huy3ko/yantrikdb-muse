@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.1-alpha (2026-12-15)
+- Maintenance: missing/corrupted store is an error (exit 2, nothing
+  created); clean run silent; think() with personality derivation off.
+- CLI: `entities` and `entity-profile` commands.
+- Skill: provenance rules, backup/restore/archive guidance, honest
+  pull-only limits.
+- Docs: engine pin and 0.29 -> 0.30 migration corrected; real CLI
+  runtime path verified in a clean venv (see docs/evaluation.md).
+- Not 1.0.0-rc.1: pull reliability unproven over time, cross-language
+  recall weak with bundled embedder, skill not in wheel, Windows lock
+  is a no-op.
+
 ## v0.3.0-alpha (2026-12-15)
 
 Engine 0.30 support, native engine guarantees, and merge of Vela's PR #1.
