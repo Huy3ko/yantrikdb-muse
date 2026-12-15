@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="assets/muse-logo.png" alt="Muse" height="72">&nbsp;&nbsp;&nbsp;<img src="assets/yantrikdb-logo.png" alt="YantrikDB" height="72">
-
-# yantrikdb-muse
+<img src="assets/hero.png" alt="Muse × YantrikDB — Memory Adapter" width="640">
 
 ### Memory that knows what to forget.
 
