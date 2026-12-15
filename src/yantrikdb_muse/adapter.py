@@ -193,11 +193,18 @@ class MuseMemory:
 
     # -- core operations ---------------------------------------------------
     def record(self, text: str, *, importance: float = 0.6,
-               sensitivity: str = "normal", source: str = "user",
+               sensitivity: str = "normal", source: str = "system",
                domain: str = "general") -> dict[str, Any]:
         """Store a durable fact. Returns {rid, deduplicated, sensitivity,
         previous_sensitivity}. Raises ScrubbedInput for secret/runtime/
-        empty text."""
+        empty text.
+
+        Provenance is honest by default: adapter writes are `system`,
+        not `user` — a summary the agent stored is not a user statement
+        (plugin #147 lesson). Pass source="user" only for verbatim user
+        statements. Dedup uses the engine's native idempotency claim
+        (key = content hash of the scrubbed, stored text) under the
+        store lock; the hash index remains for sensitivity upgrades."""
         if sensitivity not in SENSITIVITY_TIERS:
             raise ValueError(f"sensitivity must be one of {SENSITIVITY_TIERS}")
         cleaned = self._validate_text(text)
@@ -216,12 +223,14 @@ class MuseMemory:
                     tier = sensitivity
                 return {"rid": existing["rid"], "deduplicated": True,
                         "sensitivity": tier, "previous_sensitivity": previous}
-            rid = self._call(self._db.record_text, cleaned,
-                             importance=importance,
-                             metadata={"content_hash": h,
-                                       "sensitivity": sensitivity,
-                                       "adapter": "yantrikdb-muse"},
-                             source=source, domain=domain)
+            rid = self._call(
+                self._db.record, cleaned,
+                importance=importance,
+                metadata={"content_hash": h,
+                          "sensitivity": sensitivity,
+                          "adapter": "yantrikdb-muse"},
+                source=source, domain=domain,
+                idempotency_key=f"yantrikdb-muse:{h}")
         return {"rid": rid, "deduplicated": False, "sensitivity": sensitivity,
                 "previous_sensitivity": None}
 
@@ -240,9 +249,9 @@ class MuseMemory:
                               top_k=top_k) or []
             visible = [r for r in rows if self._row_visible(
                 r, include_private, include_never_proactive)]
-            if len(visible) >= limit or len(rows) < top_k or top_k >= 500:
+            if len(visible) >= limit or len(rows) < top_k or top_k >= 2000:
                 break
-            top_k = min(top_k * 2, 500)
+            top_k = min(top_k * 4, 2000)
         out = []
         for row in rows:
             if not self._row_visible(row, include_private,
@@ -315,8 +324,11 @@ class MuseMemory:
 
     def think(self) -> dict[str, Any]:
         """State-changing maintenance pass. Only maintenance code and
-        explicit user requests should call this — never digest (F12)."""
-        return self._call(self._db.think) or {}
+        explicit user requests should call this — never digest (F12).
+        Personality derivation stays off: engine ThinkConfig default
+        enables it, its confidence counts calls not evidence (#356),
+        and it is not a Muse-facing surface (Vela PR #1)."""
+        return self._call(self._db.think, {"run_personality": False}) or {}
 
     def conflicts(self, *, include_private: bool = False,
                   include_never_proactive: bool = False) -> list[dict[str, Any]]:
@@ -338,6 +350,24 @@ class MuseMemory:
                                      include_never_proactive) for r in rids):
                 out.append(t)
         return out
+
+    def entities(self, query: str = "") -> list[dict[str, Any]]:
+        """Native entity search. Extraction runs during think()/maintenance,
+        not on write, so fresh records may have no entities yet."""
+        return self._call(self._db.search_entities, query) or []
+
+    def memory_entities(self, rid: str, *, include_private: bool = False,
+                        include_never_proactive: bool = False) -> list[str]:
+        """Entities linked to a memory; privacy-gated like history."""
+        if not self._rid_visible(rid, include_private,
+                                 include_never_proactive):
+            return []
+        return self._call(self._db.memory_entities, rid) or []
+
+    def entity_profile(self, name: str) -> dict[str, Any]:
+        """Native entity profile. May reference memory rids; callers must
+        apply the privacy policy before surfacing record text."""
+        return self._call(self._db.entity_profile, name) or {}
 
     def stats(self) -> dict[str, Any]:
         s = dict(self._call(self._db.stats) or {})
@@ -470,6 +500,26 @@ class MuseMemory:
     _REQUIRED_MEMORY_COLUMNS = {"rid", "text", "embedding", "metadata"}
 
     @classmethod
+    def _embedder_dim(cls, path: Path) -> int | None:
+        """Embedder dimension recorded in meta, if any (Vela PR #1).
+        0.29 stores may not record it; absence is not a mismatch."""
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                row = conn.execute(
+                    "SELECT value FROM meta WHERE key='embedder_dim'"
+                ).fetchone()
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            return None
+        try:
+            dim = int(row[0]) if row else 0
+        except (TypeError, ValueError):
+            return None
+        return dim if dim > 0 else None
+
+    @classmethod
     def _is_yantrikdb_store(cls, path: Path) -> bool:
         """Schema validation before restore (B2): an integrity-clean but
         foreign SQLite file must never wipe the store."""
@@ -537,6 +587,13 @@ class MuseMemory:
         tmp = Path(str(db_path) + ".restore-tmp")
         bak = Path(str(db_path) + ".bak")
         with cls._lock_for(db_path):
+            backup_dim = cls._embedder_dim(backup_path)
+            target_dim = cls._embedder_dim(db_path) if db_path.exists() else None
+            if backup_dim and target_dim and backup_dim != target_dim:
+                raise MemoryUnavailable(
+                    "backup embedder dimension "
+                    f"({backup_dim}) does not match target store "
+                    f"({target_dim}), refusing restore")
             try:
                 cls._online_copy(backup_path, tmp)
             except sqlite3.Error as exc:
