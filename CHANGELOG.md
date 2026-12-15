@@ -1,5 +1,46 @@
 # Changelog
 
+## v0.4.0-alpha (2026-12-15)
+Fixes for the independent Vela/Helper review of v0.3.1 (issue #2).
+Personal store stays out of experimental use until their acceptance.
+
+- F3 (P0) privacy of derived data: entities()/entity_profile() are
+  filtered by source-record sensitivity (counts recomputed from
+  visible records; hidden/forgotten entities do not surface);
+  think()/pending_triggers()/digest()/conflicts() strip text-bearing
+  fields, hidden triggers become redacted stubs; CLI think/entities/
+  entity-profile gained the privacy flags. Engine-consolidated records
+  (private text copied without sensitivity metadata) inherit the
+  strictest tier of their evidence records.
+- F4 (P0) lifecycle: dedup, idempotency and lifecycle separated.
+  Fresh per-operation idempotency key (content-bound engine claim
+  survived forget/correct and silently swallowed re-records);
+  record-after-forget creates a new live record; provenance mismatch
+  on dedup is reported (provenance_conflict), never silent; every
+  write verified by read-back before success is reported.
+- F6 (P0) SIGBUS: root-caused to the unserialised open/restore race
+  with a fork-inherited WAL -shm mapping (old code: fork+restore
+  4/8 child SIGBUS isolated, spawn 0/8, stdlib-backup-alone 0/6,
+  barrier-serialised 0/12). Fix is the exclusive store contract
+  below, not merely spawn; tests use spawn + deterministic barrier.
+  stdlib sqlite3 never opens the live store/WAL anymore. Restore is
+  consistently exclusive: it refuses while any MuseMemory handle is
+  open on the target in any process (open-handle registry), because
+  idle handles mmap the WAL -shm that restore must remove — a first
+  fix without this still SIGBUSed 1/15 isolated runs.
+- F1/F2 (P1) exclusive store contract: every operation (constructor,
+  recall, think, writes, import, backup, restore, close) holds the
+  cross-process lock on the canonical resolved path for its whole
+  duration; symlink aliases share store and lock; backup destination
+  compared on resolved paths; sidecar removal only under the lock.
+- F5 (P1) strict restore validation: supported schema_version only
+  (v56), complete embedder name/digest/dimension required and matched
+  against target and restored store; unknown identity refused with
+  target untouched, rollback to .bak on mismatch.
+- F7 (P2) docs corrected: the concurrent-writer failure was not a
+  timing flake; see docs/evaluation.md. Engine defects and unclear
+  contracts documented in docs/upstream-findings.md.
+
 ## v0.3.1-alpha (2026-12-15)
 - Maintenance: missing/corrupted store is an error (exit 2, nothing
   created); clean run silent; think() with personality derivation off.
