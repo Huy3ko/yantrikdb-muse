@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.3.0-alpha (2026-12-15)
+
+Engine 0.30 support, native engine guarantees, and merge of Vela's PR #1.
+
+- Merge decision (project lead): v0.2.1-alpha (layered scrubber, inode
+  stale-handle guard, 58 tests) was already on main when Vela's PR #1
+  (independent B1/B2/B3 fixes on v0.2.0, 49 tests) was compared. Kept
+  the v0.2.1 implementation as base; adopted from PR #1 what it lacked:
+  `think(run_personality=False)`, embedder-dimension validation on
+  restore, recall escalation to top_k=2000, and her regression tests
+  (tests/test_engine_hardening.py). PR #1 closed with explanation;
+  neither side's tests were lost.
+- Engine 0.30.0 verified isolated (58/58); pin widened to
+  `yantrikdb>=0.29,<0.31`.
+- Native idempotency: record() uses the engine's idempotency claim
+  (key from content hash of scrubbed stored text; credential records
+  still refused entirely, no unscrubbed fingerprint). Store lock and
+  hash index remain for sensitivity upgrades.
+- Honest provenance: default source is `system`, not `user`; `user`
+  only for verbatim user statements (adapter + CLI).
+- Entities exposed: entities(), memory_entities() (privacy-gated),
+  entity_profile(). Conflicts/consolidation/history/forget already
+  native via think/digest/history/forget.
+- Multilingual recall measured (see docs/evaluation.md): same-language
+  Hit@1 10/10, cross-language 6/10 on both engines.
+- Not adopted / unsupported: personality derivation (off), beliefs,
+  feedback labels, artificial confidence — engine surfaces exist but
+  are not reliable Muse-facing features yet (#356); explicitly off.
+
 ## v0.2.1-alpha (2026-12-14)
 
 Blocker fixes from the joint Vela + Helper re-review (B1-B3), with
