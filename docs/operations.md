@@ -12,11 +12,18 @@ the `yantrikdb-muse` and `yantrikdb-muse-maintenance` entry points.
 `MuseMemory.backup(path)` takes a consistent single-file snapshot via
 SQLite's online backup API (safe with a live WAL) and verifies it with
 `PRAGMA integrity_check` before atomically replacing the destination.
-`MuseMemory.restore(backup, db)` verifies the backup first (a truncated
-or corrupt backup is refused before anything is touched), keeps the
-previous store as `<db>.bak`, removes stale `-wal`/`-shm` sidecars so
-post-backup writes cannot replay, and atomically swaps the verified copy
-in. Also keep a Markdown export as the human-readable archive — note the
+`MuseMemory.restore(backup, db)` holds the store lock for the whole
+swap (adapter writers block instead of writing into a store being
+replaced), validates that the backup is an integrity-clean YantrikDB
+store — schema check included, so a foreign SQLite file is refused —
+before touching the target, keeps the previous store as `<db>.bak` via
+the online backup API (WAL content included), removes stale sidecars,
+atomically swaps the verified copy in, and rolls back to `.bak` if the
+restored store cannot be opened. A failed restore leaves the existing
+store untouched. Handles opened before a restore detect the replaced
+file and refuse further reads/writes with `MemoryUnavailable` instead of
+silently losing writes — reopen them. Still, close handles and stop
+agents before restoring when you can. Also keep a Markdown export as the human-readable archive — note the
 default export contains only the normal tier.
 
 ## Maintenance
