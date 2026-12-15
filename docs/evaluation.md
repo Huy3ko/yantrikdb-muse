@@ -84,3 +84,14 @@ Still not verified: live Muse runtime behaviour of the contract
   record/recall/reason paths, plain-SQLite restore refusal, concurrent
   writer during restore, stale handle, duplicate correction, Unicode
   line separators, recall crowding).
+
+## v0.3.0-alpha (2026-12-15)
+
+- Engine 0.30.0 verified in an isolated venv: full suite 58/58 passed
+  (360 s); pin widened to `yantrikdb>=0.29,<0.31`.
+- Multilingual synthetic recall (10 facts DE/EN, bundled embedder):
+  same-language Hit@1 10/10, Hit@5 10/10; cross-language Hit@1 6/10,
+  Hit@5 7/10 — identical on 0.29.0 and 0.30.0. Cross-language recall
+  is the weak spot of the bundled embedder; no tuning claim made.
+- Native idempotency claim, honest provenance (`system` default),
+  entity exposure, and `run_personality=False` adopted; see CHANGELOG.
