@@ -270,19 +270,22 @@ class MuseMemory:
         WITHOUT sensitivity metadata. Such a row inherits the strictest
         tier of its evidence records; unknown evidence is private."""
         metadata = row.get("metadata") or {}
-        if metadata.get("sensitivity") in SENSITIVITY_TIERS:
-            return metadata["sensitivity"]
         evidence = metadata.get("evidence_ids") or \
             metadata.get("consolidated_from") or []
-        if evidence and _depth < 4:
+        if evidence:
+            # Derived rows: evidence decides. An explicit tier on the
+            # derived row must never bypass inheritance (acceptance P2);
+            # it can only make the result stricter.
+            if _depth >= 4:
+                return "private"
             tiers = []
             for rid in evidence:
                 source = self._raw_row_by_rid(rid)
                 tiers.append(self._effective_sensitivity(source, _depth + 1)
                              if source else "private")
+            if metadata.get("sensitivity") in SENSITIVITY_TIERS:
+                tiers.append(metadata["sensitivity"])
             return max(tiers, key=lambda t: _TIER_RANK[t])
-        if evidence:
-            return "private"
         return _sensitivity(row)
 
     def _row_visible(self, row: dict[str, Any], include_private: bool,
@@ -643,6 +646,10 @@ class MuseMemory:
     def pending_triggers(self, *, include_private: bool = False,
                          include_never_proactive: bool = False
                          ) -> list[dict[str, Any]]:
+        """Sanitised pending triggers. Intentional (acceptance P2):
+        store-wide triggers without source rids are omitted here and
+        counted as hidden in digest(), because their reason text
+        cannot be proven free of private content."""
         with self._store_lock():
             return self._pending_triggers_locked(
                 include_private, include_never_proactive)
@@ -931,7 +938,7 @@ class MuseMemory:
             os.replace(tmp, dest)
             for suffix in ("-wal", "-shm"):
                 Path(str(dest) + suffix).unlink(missing_ok=True)
-        except sqlite3.Error as exc:
+        except (sqlite3.Error, OSError) as exc:
             raise MemoryUnavailable(f"snapshot failed: {exc}") from exc
         finally:
             self._remove_store_files(snap)
@@ -948,10 +955,15 @@ class MuseMemory:
                     Path(str(self.db_path) + ".lock")}:
             raise MemoryUnavailable(
                 "backup destination must differ from the live store path")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with self._store_lock():
-            self._check_current()
-            self._single_file_snapshot_locked(dest)
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with self._store_lock():
+                self._check_current()
+                self._single_file_snapshot_locked(dest)
+        except MemoryUnavailable:
+            raise
+        except OSError as exc:
+            raise MemoryUnavailable(f"backup failed: {exc}") from exc
         return dest
 
     @classmethod
@@ -979,7 +991,10 @@ class MuseMemory:
         """
         backup_path = _canonical(backup_path)
         db_path = _canonical(db_path)
-        db_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise MemoryUnavailable(f"restore failed: {exc}") from exc
         if backup_path == db_path:
             raise MemoryUnavailable(
                 "backup source must differ from the target store path")
@@ -1058,6 +1073,7 @@ class MuseMemory:
                     Path(str(db_path) + suffix).unlink(missing_ok=True)
                     Path(str(tmp) + suffix).unlink(missing_ok=True)
                 os.replace(tmp, db_path)
+                restored = None
                 try:
                     restored = cls(db_path)
                     actual = restored._call(
@@ -1066,12 +1082,22 @@ class MuseMemory:
                             or actual.get("digest")
                             != identity["embedder_digest"]
                             or actual.get("dim") != identity["embedder_dim"]):
-                        restored.close()
                         raise MemoryUnavailable(
                             "restored store embedder identity does not "
                             "match backup, rolling back")
                     return restored
-                except MemoryUnavailable:
+                except (MemoryUnavailable, OSError) as exc:
+                    # Never leak the restored handle registration: a
+                    # live handle file would block future restores
+                    # until process exit (acceptance P2).
+                    if restored is not None:
+                        try:
+                            restored.close()
+                        except Exception:
+                            pass
+                    if isinstance(exc, OSError):
+                        exc = MemoryUnavailable(
+                            f"restore verification failed: {exc}")
                     # Roll back: a failed restore must not damage the
                     # store. .bak is a verified single file.
                     if bak.exists():
@@ -1085,7 +1111,11 @@ class MuseMemory:
                             os.replace(rollback, db_path)
                         finally:
                             cls._remove_store_files(rollback)
-                    raise
+                    raise exc
+            except MemoryUnavailable:
+                raise
+            except OSError as exc:
+                raise MemoryUnavailable(f"restore failed: {exc}") from exc
             finally:
                 cls._remove_store_files(src_snap)
                 cls._remove_store_files(tmp)
