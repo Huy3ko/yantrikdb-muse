@@ -23,15 +23,23 @@ No server, no cloud, no LLM extraction pipeline.
 - **YantrikDB** owns structured, historical, searchable knowledge:
   corrections with revision history, conflict detection, consolidation,
   relevance explanations.
-- Idempotent ingestion via SHA-256 content hashes of the stored text,
-  guarded by a store-level lock file so parallel CLI processes cannot
-  create duplicates. Corrections go through `correct()` with a reason,
-  never silent overwrite.
+- Dedup, idempotency and lifecycle are separate guarantees: same live
+  content deduplicates via SHA-256 content hash under the exclusive
+  store lock; each write uses a fresh per-operation idempotency key
+  (a content-bound engine claim survives forget/correct and silently
+  swallows re-records — see docs/upstream-findings.md);
+  record-after-forget creates a new live record. Every write is
+  verified by reading the row back. Corrections go through
+  `correct()` with a reason, never silent overwrite.
+- Exclusive store contract: every operation holds the cross-process
+  lock on the canonical store path for its whole duration, restore
+  included. stdlib sqlite3 never opens the live store/WAL.
 
 ## Adapter responsibilities
 
 One privacy policy gates every read path (recall, history, conflicts,
-digest, export) with safe defaults; secret-bearing records are refused;
+digest, export, entities, entity profiles, think output — derived
+data filtered by source-record sensitivity) with safe defaults; secret-bearing records are refused;
 runtime-message refusal; sensitivity-aware deduplication; verified
 backup/restore; clear `MemoryUnavailable` errors so the agent can degrade
 to Markdown and say so. `digest()` is read-only; `think()` runs only in
