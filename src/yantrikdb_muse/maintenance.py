@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
         mem = MuseMemory(db)
         mem.think()  # the one place think() belongs (F12)
         digest = mem.digest()  # read-only, privacy-filtered by default
+        mem.close()
     except MemoryUnavailable as exc:
         print(f"memory unavailable: {exc}", file=sys.stderr)
         return 2
