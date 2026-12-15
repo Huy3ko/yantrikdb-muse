@@ -56,12 +56,12 @@ def _parser() -> argparse.ArgumentParser:
 
     f = add("forget"); f.add_argument("rid")
     h = add("history"); h.add_argument("rid"); _privacy_flags(h)
-    add("think")
+    th = add("think"); _privacy_flags(th)
     cf = add("conflicts"); _privacy_flags(cf)
     d = add("digest"); _privacy_flags(d)
     add("stats")
-    en = add("entities"); en.add_argument("query", nargs="?", default="")
-    ep = add("entity-profile"); ep.add_argument("name")
+    en = add("entities"); en.add_argument("query", nargs="?", default=""); _privacy_flags(en)
+    ep = add("entity-profile"); ep.add_argument("name"); _privacy_flags(ep)
     e = add("export"); e.add_argument("path"); _privacy_flags(e)
     i = add("import"); i.add_argument("path")
     b = add("backup"); b.add_argument("path")
@@ -80,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
             mem = MuseMemory.restore(args.backup, db)
             out = {"restored_to": db, "stats": mem.stats()["active_memories"]}
             print(json.dumps(out, indent=2, ensure_ascii=False, default=str))
+            mem.close()
             return 0
         mem = MuseMemory(db)
         if args.cmd == "record":
@@ -96,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "history":
             out = mem.history(args.rid, **priv)
         elif args.cmd == "think":
-            out = mem.think()
+            out = mem.think(**priv)
         elif args.cmd == "conflicts":
             out = mem.conflicts(**priv)
         elif args.cmd == "digest":
@@ -104,9 +105,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "stats":
             out = mem.stats()
         elif args.cmd == "entities":
-            out = mem.entities(args.query)
+            out = mem.entities(args.query, **priv)
         elif args.cmd == "entity-profile":
-            out = mem.entity_profile(args.name)
+            out = mem.entity_profile(args.name, **priv)
         elif args.cmd == "export":
             Path(args.path).write_text(mem.export_markdown(**priv),
                                        encoding="utf-8")
@@ -116,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "backup":
             out = {"backup": str(mem.backup(args.path))}
         print(json.dumps(out, indent=2, ensure_ascii=False, default=str))
+        mem.close()
         return 0
     except (MemoryUnavailable, ScrubbedInput, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
