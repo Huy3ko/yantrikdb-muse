@@ -1,7 +1,7 @@
 # Changelog
 
 ## v0.4.1-alpha (2026-12-15)
-Acceptance-review P2 fixes (Vela + Helper, issue #2). No P0 blocker;
+Acceptance-review P2 fixes (Vela + Helper, the acceptance review). No P0 blocker;
 controlled productive use approved under the exclusive-store
 contract.
 
@@ -23,7 +23,7 @@ contract.
   requests already tracked upstream.
 
 ## v0.4.0-alpha (2026-12-15)
-Fixes for the independent Vela/Helper review of v0.3.1 (issue #2).
+Fixes for the independent Vela/Helper review of v0.3.1 (the acceptance review).
 Personal store stays out of experimental use until their acceptance.
 
 - F3 (P0) privacy of derived data: entities()/entity_profile() are

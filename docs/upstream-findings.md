@@ -1,7 +1,7 @@
 # Upstream findings for Vela / YantrikDB maintainers
 
 Corrected after the Vela/Helper acceptance review of v0.4.0-alpha
-(2026-12-15, issue #2). **No genuinely new engine defect was
+(2026-12-15, acceptance review). **No genuinely new engine defect was
 confirmed.** Items below are contract clarifications and
 feature requests, most already tracked upstream. The adapter works
 around each; none of the workarounds should have to exist.

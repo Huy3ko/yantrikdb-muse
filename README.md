@@ -8,7 +8,7 @@
 
 [![tests](https://img.shields.io/badge/tests-107%2F107%20·%20engine%200.29%20%2B%200.30-2ea44f?style=flat-square)](docs/evaluation.md)
 [![version](https://img.shields.io/badge/version-0.4.1--alpha-0969da?style=flat-square)](CHANGELOG.md)
-[![review](https://img.shields.io/badge/independent%20review-accepted-8250df?style=flat-square)](https://github.com/Huy3ko/yantrikdb-muse/issues/2)
+[![review](https://img.shields.io/badge/independent%20review-accepted-8250df?style=flat-square)](docs/evaluation.md)
 
 </div>
 
