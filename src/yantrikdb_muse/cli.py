@@ -39,7 +39,7 @@ def _parser() -> argparse.ArgumentParser:
 
     r = add("record"); r.add_argument("text")
     r.add_argument("--sensitivity", default="normal")
-    r.add_argument("--source", default="user")
+    r.add_argument("--source", default="system", help="provenance; user only for verbatim user statements")
     r.add_argument("--domain", default="general")
     r.add_argument("--importance", type=float, default=0.6)
 
