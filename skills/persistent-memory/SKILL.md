@@ -76,5 +76,6 @@ This is pull-only simulation of a lifecycle Muse does not provide: no
 prefetch, no sync hook, no session injection. If you skip recall/record,
 the store cannot help. `digest` is read-only; `think` belongs to weekly
 maintenance (`yantrikdb-muse-maintenance`, silent when clean, exit 2 on
-error — report that, do not retry blindly). Entities
-(`yantrikdb-muse entities`) appear only after maintenance extraction.
+error — report that, do not retry blindly). Entities (`yantrikdb-muse entities`) are privacy-filtered by
+source record; hidden-tier entities do not surface without the
+matching --include flag.
