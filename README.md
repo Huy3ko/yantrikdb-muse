@@ -1,7 +1,22 @@
-# yantrikdb-muse
+<p align="center">
+  <img src="assets/muse-logo.png" alt="Muse" width="90">
+  &nbsp;&nbsp;<strong>×</strong>&nbsp;&nbsp;
+  <img src="assets/yantrikdb-logo.png" alt="YantrikDB" width="110">
+</p>
 
-A lightweight cognitive memory adapter connecting [YantrikDB](https://yantrikdb.com)
-with Muse personal agents.
+<h1 align="center">yantrikdb-muse</h1>
+
+<p align="center"><strong>Memory that knows what to forget.</strong><br>
+A cognitive memory layer for Muse personal agents — YantrikDB engine<br>
+above the Markdown archive. Conflicts, history, provenance, privacy tiers,<br>
+explainable recall. Local-first, no server, no paid APIs.</p>
+
+<p align="center">
+  <img alt="tests" src="https://img.shields.io/badge/tests-105%2F105%20on%20engine%200.29%20%2B%200.30-brightgreen">
+  <img alt="version" src="https://img.shields.io/badge/version-0.4.1--alpha-blue">
+  <img alt="review" src="https://img.shields.io/badge/independent%20review-accepted-success">
+</p>
+
 
 Muse's built-in memory is flat Markdown plus search: always available, but
 without contradiction detection, decay, consolidation, entity graph, or
