@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yantrikdb-muse"
-version = "0.2.1a1"
+version = "0.3.0a1"
 description = "Lightweight cognitive memory adapter connecting YantrikDB with Muse personal agents"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-dependencies = ["yantrikdb>=0.29,<0.30"]
+dependencies = ["yantrikdb>=0.29,<0.31"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
