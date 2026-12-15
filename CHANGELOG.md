@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.4.1-alpha (2026-12-15)
+Acceptance-review P2 fixes (Vela + Helper, issue #2). No P0 blocker;
+controlled productive use approved under the exclusive-store
+contract.
+
+- Derived rows: evidence decides sensitivity; an explicit tier on a
+  consolidated row can no longer bypass evidence inheritance (it can
+  only make the result stricter). Nested-consolidation depth cap and
+  explicit-tier cases now tested.
+- Restore: post-swap verification failure no longer leaks the
+  restored handle registration; raw OSError/copy errors in
+  backup/restore are wrapped as MemoryUnavailable.
+- pending_triggers: store-wide triggers without source rids are
+  omitted by design (counted hidden in digest) — documented.
+- Lock test now proves in-flight recall/think block restore with a
+  real barrier assertion instead of a vacuous tail.
+- docs/upstream-findings.md corrected per acceptance review: no new
+  engine defect confirmed; idempotency and schema leniency are
+  intended contracts, embedder_identity does read meta, entity
+  extraction is think-time, remaining items are feature/contract
+  requests already tracked upstream.
+
 ## v0.4.0-alpha (2026-12-15)
 Fixes for the independent Vela/Helper review of v0.3.1 (issue #2).
 Personal store stays out of experimental use until their acceptance.
@@ -8,7 +30,8 @@ Personal store stays out of experimental use until their acceptance.
   filtered by source-record sensitivity (counts recomputed from
   visible records; hidden/forgotten entities do not surface);
   think()/pending_triggers()/digest()/conflicts() strip text-bearing
-  fields, hidden triggers become redacted stubs; CLI think/entities/
+  fields (reason/shared_entities survive only for visible-source
+  triggers; hidden triggers become redacted stubs); CLI think/entities/
   entity-profile gained the privacy flags. Engine-consolidated records
   (private text copied without sensitivity metadata) inherit the
   strictest tier of their evidence records.
