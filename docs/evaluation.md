@@ -95,3 +95,27 @@ Still not verified: live Muse runtime behaviour of the contract
   is the weak spot of the bundled embedder; no tuning claim made.
 - Native idempotency claim, honest provenance (`system` default),
   entity exposure, and `run_personality=False` adopted; see CHANGELOG.
+
+## v0.3.1-alpha (2026-12-15, phase 2)
+
+- Maintenance error paths: missing store exits 2 and creates nothing
+  (previously an empty store was silently initialised); corrupted store
+  exits 2 with the error on stderr; clean store stays silent.
+- CLI gained `entities` / `entity-profile` (native engine surface).
+- Real runtime path, clean venv: `pip install .` installed adapter +
+  engine 0.30.0, both console scripts present. CLI end-to-end against a
+  synthetic store: record (normal + private), recall (private excluded,
+  why_retrieved present), correct + history, read-only digest, export
+  (normal tier only), import into a fresh store, backup, forget,
+  restore (record back), maintenance exit 0 silent, missing-store
+  maintenance exit 2. All behaved as documented.
+- Not a release candidate yet: pull-only reliability still depends on
+  agent discipline (unproven over weeks of real use), cross-language
+  recall Hit@1 6/10 with the bundled embedder, skill ships as a folder
+  copy (not in the wheel), Windows store lock is a no-op. Hence
+  0.3.1-alpha, not 1.0.0-rc.1.
+- Suite on engine 0.29.0: 84 passed, 1 failed
+  (test_b2_concurrent_writer_no_silent_loss under full-suite load;
+  passes in isolation in 7.4 s — timing flake, not hidden). New
+  phase-2 + native tests also pass on engine 0.30.0 (10/10); full
+  suite on 0.30.0 was verified in phase 1.
