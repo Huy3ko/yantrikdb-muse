@@ -1,4 +1,6 @@
-# Evaluation (v0.1.0-alpha, 2026-12-14)
+# Evaluation
+
+## v0.1.0-alpha (2026-12-14)
 
 Environment: Muse agent VM, Python 3.12, yantrikdb 0.29.0 embedded,
 bundled potion embedder, synthetic data only.
@@ -70,3 +72,15 @@ pinned `>=0.29,<0.30`; all engine calls wrapped.
 
 Still not verified: live Muse runtime behaviour of the contract
 (skill loading, agent discipline) — that can only be observed in use.
+
+## v0.2.1-alpha (2026-12-14, joint re-review blockers B1-B3)
+
+- Credential detection is layered (key-name incl. env-var style +
+  value shapes) and best-effort; no detection guarantee is claimed.
+- Restore holds the store lock, validates the backup schema, keeps
+  `.bak` via the online backup API, and stale handles refuse further
+  use instead of silently losing writes.
+- Regression tests: tests/test_blockers.py (env-var secrets on
+  record/recall/reason paths, plain-SQLite restore refusal, concurrent
+  writer during restore, stale handle, duplicate correction, Unicode
+  line separators, recall crowding).
