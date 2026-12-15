@@ -150,12 +150,13 @@ def _record_worker(db_path, barrier, results):
     m = MuseMemory(db_path)
     barrier.wait()
     results.put(m.record("Barrier identical fact for dedup.")["deduplicated"])
+    m.close()
 
 
 def test_f11_cross_process_dedup(tmp_path):
     db = str(tmp_path / "race.db")
     MuseMemory(db).record("Seed fact.")
-    ctx = mp.get_context("fork")
+    ctx = mp.get_context("spawn")  # never fork with engine open (F6)
     barrier, results = ctx.Barrier(4), ctx.Queue()
     procs = [ctx.Process(target=_record_worker, args=(db, barrier, results))
              for _ in range(4)]
@@ -196,7 +197,9 @@ def test_f14_restore_rolls_back_and_verifies(tmp_path, mem):
     mem.record("Version one fact.")
     backup = mem.backup(tmp_path / "backup.db")
     mem.record("Version two fact added after backup.")
-    restored = MuseMemory.restore(backup, mem.db_path)
+    db_path = mem.db_path
+    mem.close()
+    restored = MuseMemory.restore(backup, db_path)
     texts = [r["text"] for r in restored._all_rows()]
     assert any("Version one" in t for t in texts)
     assert not any("Version two" in t for t in texts)
