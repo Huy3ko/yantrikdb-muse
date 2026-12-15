@@ -17,8 +17,8 @@ def test_remember_and_recall_english(mem):
 
 
 def test_recall_german(mem):
-    mem.record("Maria wohnt in Hamburg und fährt ein blaues Fahrrad.")
-    hits = mem.recall("Wo wohnt Maria?")
+    mem.record("Sam wohnt in Hamburg und fährt ein blaues Fahrrad.")
+    hits = mem.recall("Wo wohnt Sam?")
     assert hits and "Hamburg" in hits[0]["text"]
 
 

@@ -145,4 +145,17 @@ Still not verified: live Muse runtime behaviour of the contract
   sidecars remain an upstream hazard (docs/upstream-findings.md).
   Explicit handle close was added to CLI/maintenance/test writers.
 - Still unverified: live Muse runtime behaviour; acceptance by
-  Vela/Helper pending. Personal store remains paused.
+  Vela/Helper pending. Live-store deployment remains paused pending publication checks.
+
+## v0.4.1-alpha (2026-12-15, publication cleanup)
+
+- No new features. Acceptance-review P2 fixes from the Vela/Helper review
+  (test-objective guard, long/blank trigger text, restore error shape,
+  cross-version test parity) plus publication hygiene: neutral own artwork
+  replacing unverified brand assets, pure MIT `LICENSE` (engine remains
+  Apache-2.0 separately), neutralized personal test names, expanded
+  `.gitignore`, and an explicit POSIX-only lock contract (Windows no-op).
+- **Test result:** `107 passed` on engine **0.29.0** and `107 passed` on
+  engine **0.30.0** (full suite, synthetic stores, `python -m pytest -q`).
+  A fresh-clone clean-venv install is verified in the publication audit
+  accompanying this release.

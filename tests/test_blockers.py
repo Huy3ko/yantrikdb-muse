@@ -65,7 +65,7 @@ def test_b1_false_positives_kept():
     for text in ("The password is required before login.",
                  "We keep the secret: a recipe in the vault.",
                  "The secret is out.",
-                 "monkey=banana", "author: Hugo", "sort key: name"):
+                 "monkey=banana", "author: Alex", "sort key: name"):
         assert scrub_text(text) == (text, False), text
 
 

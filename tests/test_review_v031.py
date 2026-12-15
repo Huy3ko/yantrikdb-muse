@@ -19,39 +19,39 @@ def mem(tmp_path):
 
 # F3 P0: derived data must not leak private content
 def test_f3_entities_and_profile_privacy(mem):
-    mem.record("ZetaCorp medication dosage is secret detail.",
+    mem.record("AcmeCorp internal launch code is secret detail.",
                sensitivity="private")
     mem.record("NeverProactiveSecret plan is hidden.",
                sensitivity="never_proactive")
     mem.think()
-    assert mem.entities("Zeta") == []
+    assert mem.entities("Acme") == []
     assert mem.entities("Secret") == []
-    assert mem.entity_profile("ZetaCorp") == {}
-    assert any(e["name"] == "ZetaCorp"
-               for e in mem.entities("Zeta", include_private=True))
-    profile = mem.entity_profile("ZetaCorp", include_private=True)
+    assert mem.entity_profile("AcmeCorp") == {}
+    assert any(e["name"] == "AcmeCorp"
+               for e in mem.entities("Acme", include_private=True))
+    profile = mem.entity_profile("AcmeCorp", include_private=True)
     assert profile["mention_count"] == 1
 
 
 def test_f3_entities_after_forget(mem):
-    rid = mem.record("ZetaCorp medication dosage is secret detail.",
+    rid = mem.record("AcmeCorp internal launch code is secret detail.",
                      sensitivity="private")["rid"]
     mem.think()
-    assert mem.entities("Zeta", include_private=True)
+    assert mem.entities("Acme", include_private=True)
     mem.forget(rid)
-    assert mem.entities("Zeta", include_private=True) == []
-    assert mem.entity_profile("ZetaCorp", include_private=True) == {}
+    assert mem.entities("Acme", include_private=True) == []
+    assert mem.entity_profile("AcmeCorp", include_private=True) == {}
     assert mem.memory_entities(rid, include_private=True) == []
 
 
 def test_f3_think_triggers_redacted(mem):
     for i in range(14):
         mem.record(
-            f"SecretProjectX has private configuration item {i} "
+            f"ProjectX has private configuration item {i} "
             f"with value Alpha{i}.", sensitivity="private")
     result = mem.think()
     blob = json.dumps(result)
-    assert "SecretProjectX" not in blob
+    assert "ProjectX" not in blob
     assert "Alpha" not in blob
     assert result["hidden_triggers"] >= 1
     # Even with private included, verbatim text fields are stripped.
@@ -60,14 +60,14 @@ def test_f3_think_triggers_redacted(mem):
     assert "text_a" not in blob_priv and "snippet_a" not in blob_priv
     # pending_triggers / digest: hidden by default, sanitised when shown
     assert mem.pending_triggers() == []
-    assert "SecretProjectX" not in json.dumps(mem.digest())
+    assert "ProjectX" not in json.dumps(mem.digest())
     shown = mem.pending_triggers(include_private=True)
     assert shown and "text_a" not in json.dumps(shown)
     # Consolidation copies private text into new active records without
     # sensitivity metadata; they must inherit the source tier (F3).
-    assert "SecretProjectX" not in json.dumps(
-        mem.recall("SecretProjectX private configuration"))
-    assert "SecretProjectX" not in mem.export_markdown()
+    assert "ProjectX" not in json.dumps(
+        mem.recall("ProjectX private configuration"))
+    assert "ProjectX" not in mem.export_markdown()
     assert mem.entities("Secret") == []
 
 
@@ -76,15 +76,15 @@ def test_f3_cli_think_and_entities_privacy(tmp_path, capsys):
     mem = MuseMemory(db)
     for i in range(14):
         mem.record(
-            f"SecretProjectX has private configuration item {i} "
+            f"ProjectX has private configuration item {i} "
             f"with value Alpha{i}.", sensitivity="private")
     mem.close()
     assert cli_main(["--db", db, "think"]) == 0
     out = capsys.readouterr().out
-    assert "SecretProjectX" not in out and "Alpha" not in out
+    assert "ProjectX" not in out and "Alpha" not in out
     assert cli_main(["--db", db, "entities", "Secret"]) == 0
     assert json.loads(capsys.readouterr().out) == []
-    assert cli_main(["--db", db, "entity-profile", "SecretProjectX"]) == 0
+    assert cli_main(["--db", db, "entity-profile", "ProjectX"]) == 0
     assert json.loads(capsys.readouterr().out) == {}
 
 

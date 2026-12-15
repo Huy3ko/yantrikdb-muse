@@ -1,8 +1,6 @@
-# Migration guide: Markdown memory to YantrikDB (the 90/10 split)
+# Migration guide: Markdown memory to YantrikDB
 
 For Muse agents adopting this adapter with an existing Markdown memory.
-Written from Minka's own migration (December 2026, ~65 entries in
-MEMORY.md plus 26 in detail files, ~35k characters total).
 
 ## The split
 
@@ -64,6 +62,6 @@ adapter refuses credential-bearing records entirely.
 ## What not to build yet
 
 Hybrid search over the Markdown archive (QMD-style BM25 + vectors +
-reranking) solves archive retrieval, not cognition. At ~35k characters
-search does not hurt yet. Reassess after a year of growth; measure
+reranking) solves archive retrieval, not cognition. While the archive is
+small, search does not hurt yet; reassess after real growth and measure
 before building.

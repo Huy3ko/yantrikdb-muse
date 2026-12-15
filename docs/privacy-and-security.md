@@ -41,7 +41,9 @@
 - **Concurrency:** exclusive store contract — every operation holds
   the cross-process lock (`<canonical-db>.lock`) for its whole
   duration, restore included. Never fork a process that has the
-  engine/store open; use spawn/subprocess (F6 SIGBUS).
+  engine/store open; use spawn/subprocess (F6 SIGBUS). This lock uses
+  POSIX `fcntl.flock`; on Windows it is a no-op, so these guarantees are
+  not provided there (single-process non-production use only).
 - **Failure honesty:** every engine call is wrapped; errors raise
   `MemoryUnavailable`. The agent must fall back to Markdown and tell the
   user memory is degraded.

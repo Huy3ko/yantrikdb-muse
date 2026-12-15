@@ -32,7 +32,7 @@ def test_entities_exposed_and_privacy_gated(mem):
     mem.think()  # entity extraction runs in maintenance, not on write
     assert "Alex" in mem.memory_entities(rid)
     assert any(e["name"] == "Alex" for e in mem.entities("Alex"))
-    secret = mem.record("Maria takes medication Zeta.",
+    secret = mem.record("Sam takes medication Zeta.",
                         sensitivity="private")["rid"]
     mem.think()
     assert mem.memory_entities(secret) == []
@@ -47,7 +47,7 @@ def test_think_keeps_personality_off(mem):
 
 
 def test_multilingual_recall_smoke(mem):
-    mem.record("Hugo fährt mit dem Fahrrad zur Arbeit.")
-    mem.record("Maria trinkt morgens schwarzen Kaffee.")
-    hits = mem.recall("Wie kommt Hugo zur Arbeit?", limit=5)
+    mem.record("Alex fährt mit dem Fahrrad zur Arbeit.")
+    mem.record("Sam trinkt morgens schwarzen Kaffee.")
+    hits = mem.recall("Wie kommt Alex zur Arbeit?", limit=5)
     assert hits and "Fahrrad" in hits[0]["text"]

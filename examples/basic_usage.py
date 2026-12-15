@@ -3,8 +3,8 @@ from yantrikdb_muse import MuseMemory
 
 mem = MuseMemory("/tmp/yantrikdb-muse-example.db")
 print(mem.record("Alex lives in Berlin and works as a carpenter."))
-print(mem.record("Maria wohnt in Hamburg und fährt ein blaues Fahrrad."))
+print(mem.record("Alex wohnt in Hamburg und fährt ein blaues Fahrrad."))
 print(mem.recall("Where does Alex live?"))
-print(mem.recall("Wo wohnt Maria?"))
+print(mem.recall("Wo wohnt Alex?"))
 print(mem.digest()["stats"]["active_memories"], "active memories")
 print(mem.export_markdown())

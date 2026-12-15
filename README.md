@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="assets/hero.png" alt="Muse × YantrikDB — Memory Adapter" width="640">
+<img src="assets/hero.png" alt="Local-first memory adapter illustration" width="640">
 
 ### Memory that knows what to forget.
 
 *A cognitive memory layer for Muse personal agents — the YantrikDB engine<br>above the Markdown archive: conflicts, history, provenance, privacy tiers,<br>explainable recall. Local-first, no server, no paid APIs.*
 
-[![tests](https://img.shields.io/badge/tests-105%2F105%20·%20engine%200.29%20%2B%200.30-2ea44f?style=flat-square)](docs/evaluation.md)
+[![tests](https://img.shields.io/badge/tests-107%2F107%20·%20engine%200.29%20%2B%200.30-2ea44f?style=flat-square)](docs/evaluation.md)
 [![version](https://img.shields.io/badge/version-0.4.1--alpha-0969da?style=flat-square)](CHANGELOG.md)
 [![review](https://img.shields.io/badge/independent%20review-accepted-8250df?style=flat-square)](https://github.com/Huy3ko/yantrikdb-muse/issues/2)
 
@@ -41,7 +41,14 @@ embedded with its bundled embedder.
 
 ## Install
 
+The adapter supports POSIX systems (Linux and macOS) in this alpha. On
+Windows the store lock is a no-op, so the exclusive restore/concurrent-writer
+guarantees are not provided; do not use concurrent or production workflows
+there.
+
 ```bash
+git clone https://github.com/Huy3ko/yantrikdb-muse.git
+cd yantrikdb-muse
 python3 -m venv .venv && source .venv/bin/activate
 pip install .
 yantrikdb-muse record "Alex lives in Berlin and works as a carpenter."
@@ -58,8 +65,8 @@ Store path defaults to `~/.yantrikdb-muse/memory.db`
 from yantrikdb_muse import MuseMemory
 
 mem = MuseMemory("~/.yantrikdb-muse/memory.db")
-mem.record("Maria wohnt in Hamburg.", sensitivity="normal")
-print(mem.recall("Wo wohnt Maria?"))
+mem.record("Alex wohnt in Hamburg.", sensitivity="normal")
+print(mem.recall("Wo wohnt Alex?"))
 print(mem.digest())          # read-only: conflicts + triggers + stats
 print(mem.export_markdown()) # portable archive
 ```
@@ -73,8 +80,21 @@ print(mem.export_markdown()) # portable archive
 - [Operations](docs/operations.md) — backup, restore, maintenance
 - [Evaluation](docs/evaluation.md) — honest test results and limitations
 
-## Status
+## Status and limitations
 
-Experimental `v0.4.1-alpha`. Adapter MIT-licensed; the YantrikDB engine is
-Apache-2.0. Supported engines: yantrikdb >=0.29,<0.31 (0.29.0 and 0.30.0
-both verified with the full test suite).
+Experimental `v0.4.1-alpha`. Adapter code is MIT-licensed; the separately
+maintained YantrikDB engine is Apache-2.0. Supported engine range:
+`yantrikdb >=0.29,<0.31`; 0.29.0 and 0.30.0 have both been exercised with
+the full test suite.
+
+- **Platform scope:** POSIX only (Linux/macOS). Cross-process locking uses
+  `fcntl.flock`; on Windows it is a documented no-op, so no cross-process
+  exclusive-store, restore, or concurrent-writer guarantee is claimed there.
+- **Pull-only reliability:** Muse has no comparable memory lifecycle hooks,
+  no generic user MCP host for this use case, and its native Markdown memory
+  cannot be fully replaced. Recall/write discipline is instruction-based and
+  must be verified in actual use.
+- **Quality scope:** tests are mostly synthetic; cross-language recall with
+  the bundled embedder is a known weak spot (see `docs/evaluation.md`).
+- **Not a 1.0 release:** see `docs/evaluation.md` and `docs/upstream-findings.md`
+  for unverified areas and engine-side Open work.

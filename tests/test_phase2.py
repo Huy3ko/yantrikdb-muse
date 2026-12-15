@@ -37,7 +37,7 @@ def test_maintenance_clean_store_silent(tmp_path, capsys):
 def test_cli_entities_and_stats(tmp_path, capsys):
     db = str(tmp_path / "m.db")
     assert cli_main(["--db", db, "record",
-                     "Maria works with Jonas in Hamburg."]) == 0
+                     "Sam works with Jordan in Hamburg."]) == 0
     capsys.readouterr()
     assert cli_main(["--db", db, "think"]) == 0
     capsys.readouterr()

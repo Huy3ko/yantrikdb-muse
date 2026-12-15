@@ -13,6 +13,14 @@ embedders on a live store. The memory-contract skill in
 folder into the agent's custom-skills directory); `pip install` provides
 the `yantrikdb-muse` and `yantrikdb-muse-maintenance` entry points.
 
+## Platform scope and locking
+Linux and macOS use an advisory `fcntl.flock` on the canonical store path. On
+Windows this cross-process lock is a **no-op**; the exclusive restore,
+concurrent-writer and SIGBUS-sidecar guarantees in this document do not apply
+there. Treat Windows as single-process-only and non-production.
+No platform-independent security guarantee is claimed beyond the tested POSIX
+implementation.
+
 ## Backup and restore
 Exclusive store contract (v0.4): every adapter operation —
 constructor, recall, think, writes, backup, restore, close — holds

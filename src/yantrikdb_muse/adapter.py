@@ -329,7 +329,7 @@ class MuseMemory:
                 f"refusing to store runtime/notification text as {field}")
         if scrub_text(cleaned)[1]:
             # Refuse rather than store redacted, and never persist a
-            # fingerprint of the unscrubbed text (Hugo's constraint, F19).
+            # fingerprint of the unscrubbed text (operator privacy constraint, F19).
             raise ScrubbedInput(
                 f"refusing to store {field} containing a detected secret; "
                 "store the fact without the credential value")

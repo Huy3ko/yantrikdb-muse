@@ -7,7 +7,7 @@ Muse agent
   |- platform Markdown memory   (archive, fallback, always injected)
   |- memory contract skill      (standing instructions, pull discipline)
   '- yantrikdb-muse adapter     (this project)
-       '- YantrikDB engine 0.29 (embedded, bundled embedder, local file)
+       '- YantrikDB engine 0.29-0.30 (pinned >=0.29,<0.31; embedded, bundled embedder, local file)
 ```
 
 No server, no cloud, no LLM extraction pipeline.
