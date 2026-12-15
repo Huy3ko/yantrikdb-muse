@@ -14,7 +14,10 @@ Design rules (see docs/architecture.md):
 """
 from __future__ import annotations
 
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows: no flock; locking is a no-op there
+    fcntl = None  # type: ignore[assignment]
 import hashlib
 import json
 import os
@@ -63,9 +66,28 @@ class MuseMemory:
             self._db = YantrikDB.with_default(str(self.db_path))
         except Exception as exc:
             raise MemoryUnavailable(f"cannot open store {self.db_path}: {exc}") from exc
+        self._inode = self._stat_inode()
+
+    def _stat_inode(self) -> int | None:
+        try:
+            return os.stat(self.db_path).st_ino
+        except OSError:
+            return None
+
+    def _check_current(self) -> None:
+        """Refuse to use a stale handle after restore replaced the store
+        file (B2). Without this, writes through the old engine handle go
+        to the unlinked pre-restore inode and are silently lost while
+        reporting success; reads serve pre-rollback rows. Failing loudly
+        and telling the caller to reopen is the safe behaviour."""
+        if self._stat_inode() != self._inode:
+            raise MemoryUnavailable(
+                "store file was replaced (restore?) since this handle was "
+                "opened; reopen MuseMemory before further use")
 
     # -- internals ---------------------------------------------------------
     def _call(self, fn, *args, **kwargs):
+        self._check_current()
         try:
             return fn(*args, **kwargs)
         except MemoryUnavailable:
@@ -75,14 +97,37 @@ class MuseMemory:
 
     @contextmanager
     def _store_lock(self) -> Iterator[None]:
-        """Cross-process lock around check-then-write sequences (F11)."""
-        lock_path = Path(str(self.db_path) + ".lock")
-        with open(lock_path, "a+") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX)
+        """Cross-process lock around check-then-write sequences (F11).
+        Every writer (record/correct/forget/set_sensitivity/backup) and
+        restore take this lock, so restore can never swap the store
+        underneath an in-flight adapter write (B2)."""
+        with self._lock_for(self.db_path):
+            yield
+
+    @staticmethod
+    @contextmanager
+    def _lock_for(db_path: Path) -> Iterator[None]:
+        if fcntl is None:
+            yield
+            return
+        lock_path = Path(str(db_path) + ".lock")
+        try:
+            fh = open(lock_path, "a+")
+        except OSError as exc:
+            raise MemoryUnavailable(
+                f"cannot open store lock {lock_path}: {exc}") from exc
+        try:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX)
+            except OSError as exc:
+                raise MemoryUnavailable(
+                    f"cannot lock store {db_path}: {exc}") from exc
             try:
                 yield
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
+        finally:
+            fh.close()
 
     def _all_rows(self) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
@@ -187,9 +232,17 @@ class MuseMemory:
         # so scrub before it reaches the engine (F3).
         safe_query, _ = scrub_text(query)
         # Over-fetch before the privacy filter so filtered rows cannot
-        # crowd out visible ones (F17).
+        # crowd out visible ones (F17); grow the window adaptively so
+        # even dense private crowding cannot hide visible rows (B3).
         top_k = max(limit * 4, limit + 10)
-        rows = self._call(self._db.recall_text, safe_query, top_k=top_k) or []
+        while True:
+            rows = self._call(self._db.recall_text, safe_query,
+                              top_k=top_k) or []
+            visible = [r for r in rows if self._row_visible(
+                r, include_private, include_never_proactive)]
+            if len(visible) >= limit or len(rows) < top_k or top_k >= 500:
+                break
+            top_k = min(top_k * 2, 500)
         out = []
         for row in rows:
             if not self._row_visible(row, include_private,
@@ -224,6 +277,11 @@ class MuseMemory:
         if sensitivity is not None:
             merge["sensitivity"] = sensitivity
         with self._store_lock():
+            clash = self._hash_index().get(_content_hash(cleaned))
+            if clash is not None and clash.get("rid") != rid:
+                raise ValueError(
+                    "correction would duplicate existing memory "
+                    f"{clash.get('rid')}; forget or merge one of them first")
             result = self._call(self._db.correct, rid, safe_reason, cleaned,
                                 metadata_merge=merge)
         return {"result": result, "reason_scrubbed": reason_scrubbed,
@@ -272,7 +330,7 @@ class MuseMemory:
     def pending_triggers(self, *, include_private: bool = False,
                          include_never_proactive: bool = False
                          ) -> list[dict[str, Any]]:
-        rows = self._call(self._db.get_pending_triggers) or []
+        rows = self._call(self._db.get_pending_triggers, limit=1000) or []
         out = []
         for t in rows:
             rids = t.get("source_rids") or []
@@ -295,7 +353,7 @@ class MuseMemory:
         visible_conflicts = self.conflicts(
             include_private=include_private,
             include_never_proactive=include_never_proactive)
-        all_triggers = self._call(self._db.get_pending_triggers) or []
+        all_triggers = self._call(self._db.get_pending_triggers, limit=1000) or []
         visible_triggers = self.pending_triggers(
             include_private=include_private,
             include_never_proactive=include_never_proactive)
@@ -325,7 +383,7 @@ class MuseMemory:
             payload = json.dumps(
                 {"text": row.get("text", ""), "rid": row["rid"],
                  "sensitivity": _sensitivity(row)},
-                ensure_ascii=False)
+                ensure_ascii=True)
             lines.append(f"- {payload}")
         return "\n".join(lines) + "\n"
 
@@ -335,7 +393,8 @@ class MuseMemory:
         Edits/deletions in Markdown do NOT propagate (honest scope, F8)."""
         imported = skipped = 0
         in_section = False
-        for line in markdown.splitlines():
+        for line in markdown.split("\n"):
+            line = line.rstrip("\r")
             if line.startswith("# "):
                 in_section = line.strip() == EXPORT_HEADING
                 continue
@@ -380,7 +439,11 @@ class MuseMemory:
     def backup(self, dest: str | Path) -> Path:
         """Consistent single-file snapshot via SQLite's online backup API
         (safe with a live WAL), verified with integrity_check."""
+        self._check_current()
         dest = Path(dest).expanduser()
+        if dest.resolve() == self.db_path.resolve():
+            raise MemoryUnavailable(
+                "backup destination must differ from the live store path")
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = Path(str(dest) + ".tmp")
         with self._store_lock():
@@ -401,30 +464,118 @@ class MuseMemory:
                 Path(str(dest) + suffix).unlink(missing_ok=True)
         return dest
 
+    # Tables/columns a file must have to count as a YantrikDB store.
+    _REQUIRED_TABLES = {"memories", "meta", "trigger_log",
+                        "record_revisions", "conflicts"}
+    _REQUIRED_MEMORY_COLUMNS = {"rid", "text", "embedding", "metadata"}
+
+    @classmethod
+    def _is_yantrikdb_store(cls, path: Path) -> bool:
+        """Schema validation before restore (B2): an integrity-clean but
+        foreign SQLite file must never wipe the store."""
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            try:
+                tables = {r[0] for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'")}
+                if not cls._REQUIRED_TABLES <= tables:
+                    return False
+                cols = {r[1] for r in conn.execute(
+                    "PRAGMA table_info(memories)")}
+                return cls._REQUIRED_MEMORY_COLUMNS <= cols
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            return False
+
+    @staticmethod
+    def _online_copy(src_path: Path, dest_path: Path) -> None:
+        """Consistent single-file copy via SQLite's online backup API
+        (includes WAL content; produces no sidecars)."""
+        src = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
+        try:
+            dst = sqlite3.connect(str(dest_path))
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+
     @classmethod
     def restore(cls, backup_path: str | Path, db_path: str | Path) -> "MuseMemory":
-        """Verify, then atomically swap the backup in. Stale -wal/-shm
-        sidecars of the target are removed so post-backup writes cannot
-        replay; the previous store is kept as <db>.bak."""
+        """Restore a backup over db_path, safely (B2):
+
+        - Holds the store lock for the whole operation; adapter writers
+          block instead of writing into a store being swapped.
+        - Validates the backup is an integrity-clean YantrikDB store
+          before touching the target; a failed restore leaves the
+          existing store untouched.
+        - Keeps the previous store as <db>.bak via the online backup API
+          (WAL content included), removes stale sidecars, swaps
+          atomically, and rolls back to .bak if the restored store
+          cannot be opened.
+        - Handles opened before the restore detect the replaced file
+          and refuse further use (see _check_current); callers should
+          still close handles / stop agents before restoring.
+        """
         backup_path = Path(backup_path).expanduser()
         db_path = Path(db_path).expanduser()
         db_path.parent.mkdir(parents=True, exist_ok=True)
+        if backup_path.resolve() == db_path.resolve():
+            raise MemoryUnavailable(
+                "backup source must differ from the target store path")
         if not backup_path.exists():
             raise MemoryUnavailable(f"backup not found: {backup_path}")
         if not cls._integrity_ok(backup_path):
             raise MemoryUnavailable(
                 f"backup failed integrity check, refusing restore: {backup_path}")
+        if not cls._is_yantrikdb_store(backup_path):
+            raise MemoryUnavailable(
+                "backup is not a YantrikDB store (schema check failed), "
+                f"refusing restore: {backup_path}")
         tmp = Path(str(db_path) + ".restore-tmp")
-        shutil.copyfile(backup_path, tmp)
-        if not cls._integrity_ok(tmp):
-            tmp.unlink(missing_ok=True)
-            raise MemoryUnavailable("restore copy failed integrity check")
-        if db_path.exists():
-            shutil.copyfile(db_path, Path(str(db_path) + ".bak"))
-        for suffix in ("-wal", "-shm"):
-            Path(str(db_path) + suffix).unlink(missing_ok=True)
-        os.replace(tmp, db_path)
-        return cls(db_path)
+        bak = Path(str(db_path) + ".bak")
+        with cls._lock_for(db_path):
+            try:
+                cls._online_copy(backup_path, tmp)
+            except sqlite3.Error as exc:
+                tmp.unlink(missing_ok=True)
+                raise MemoryUnavailable(
+                    f"cannot read backup {backup_path}: {exc}") from exc
+            if not (cls._integrity_ok(tmp) and cls._is_yantrikdb_store(tmp)):
+                tmp.unlink(missing_ok=True)
+                raise MemoryUnavailable("restore copy failed verification")
+            if db_path.exists():
+                bak_tmp = Path(str(bak) + ".tmp")
+                try:
+                    cls._online_copy(db_path, bak_tmp)
+                except sqlite3.Error as exc:
+                    bak_tmp.unlink(missing_ok=True)
+                    tmp.unlink(missing_ok=True)
+                    raise MemoryUnavailable(
+                        f"cannot snapshot current store to .bak: {exc}") from exc
+                os.replace(bak_tmp, bak)
+            for suffix in ("-wal", "-shm"):
+                Path(str(db_path) + suffix).unlink(missing_ok=True)
+                Path(str(tmp) + suffix).unlink(missing_ok=True)
+                Path(str(bak) + suffix).unlink(missing_ok=True)
+            os.replace(tmp, db_path)
+            try:
+                return cls(db_path)
+            except MemoryUnavailable:
+                # Roll back: a failed restore must not damage the store.
+                if bak.exists():
+                    for suffix in ("-wal", "-shm"):
+                        Path(str(db_path) + suffix).unlink(missing_ok=True)
+                    cls._online_copy(bak, tmp)
+                    os.replace(tmp, db_path)
+                raise
 
     def close(self) -> None:
-        self._call(self._db.close)
+        # Exempt from the stale-handle guard: closing a replaced handle
+        # must always be possible.
+        try:
+            self._db.close()
+        except Exception as exc:
+            raise MemoryUnavailable(f"engine call failed: {exc}") from exc
