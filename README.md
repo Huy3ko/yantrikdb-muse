@@ -64,6 +64,6 @@ print(mem.export_markdown()) # portable archive
 
 ## Status
 
-Experimental `v0.3.0-alpha`. Adapter MIT-licensed; the YantrikDB engine is
+Experimental `v0.3.1-alpha`. Adapter MIT-licensed; the YantrikDB engine is
 Apache-2.0. Supported engines: yantrikdb >=0.29,<0.31 (0.29.0 and 0.30.0
 both verified with the full test suite).
