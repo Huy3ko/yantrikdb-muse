@@ -93,7 +93,9 @@ def test_b2_restore_bak_contains_wal_rows(tmp_path, mem):
     mem.record("Version one.")
     backup = mem.backup(tmp_path / "backup.db")
     mem.record("Version two only in WAL maybe.")
-    restored = MuseMemory.restore(backup, mem.db_path)
+    db_path = mem.db_path
+    mem.close()  # exclusive restore: no open handles (F6)
+    restored = MuseMemory.restore(backup, db_path)
     assert [r["text"] for r in restored._all_rows()] == ["Version one."]
     # no leftover sidecars (check before opening .bak: even a read-only
     # sqlite open of a WAL-mode file creates -wal/-shm)
@@ -114,17 +116,22 @@ def test_b2_stale_handle_refuses(tmp_path, mem):
     mem.record("Version one.")
     backup = mem.backup(tmp_path / "backup.db")
     mem.record("Version two.")
-    restored = MuseMemory.restore(backup, mem.db_path)
-    # old handle: reads and writes fail loudly instead of serving/losing data
+    # Exclusive restore refuses while a handle is open (F6 SIGBUS:
+    # idle handles mmap the WAL -shm that restore must remove).
+    with pytest.raises(MemoryUnavailable):
+        MuseMemory.restore(backup, mem.db_path)
+    db_path = mem.db_path
+    mem.close()
+    restored = MuseMemory.restore(backup, db_path)
+    # closed handle: reads and writes fail loudly
     with pytest.raises(MemoryUnavailable):
         mem.record("Write through stale handle.")
     with pytest.raises(MemoryUnavailable):
         mem.recall("Version")
-    mem.close()  # closing a stale handle still works
     assert [r["text"] for r in restored._all_rows()] == ["Version one."]
 
 
-def _burst_writer(db_path, n, queue):
+def _burst_writer(db_path, n, queue, started=None):
     try:
         m = MuseMemory(db_path)
         ok = 0
@@ -132,8 +139,11 @@ def _burst_writer(db_path, n, queue):
             try:
                 m.record(f"Burst fact number {i} about topic {i}.")
                 ok += 1
+                if started is not None and ok == 1:
+                    started.set()  # deterministic barrier (F6)
             except MemoryUnavailable:
                 break  # explicit refusal after restore is acceptable
+        m.close()  # explicit close: process-exit cleanup races -shm
         queue.put(("ok", ok))
     except Exception as exc:  # noqa: BLE001
         queue.put(("error", repr(exc)))
@@ -142,16 +152,26 @@ def _burst_writer(db_path, n, queue):
 def test_b2_concurrent_writer_no_silent_loss(tmp_path, mem):
     mem.record("Version one.")
     backup = mem.backup(tmp_path / "backup.db")
-    ctx = mp.get_context("fork")
+    # spawn, never fork after the engine is imported/open (F6 SIGBUS);
+    # barrier makes the restore/write overlap deterministic.
+    ctx = mp.get_context("spawn")
     queue = ctx.Queue()
+    started = ctx.Event()
     proc = ctx.Process(target=_burst_writer,
-                       args=(str(mem.db_path), 40, queue))
+                       args=(str(mem.db_path), 40, queue, started))
     proc.start()
-    restored = MuseMemory.restore(backup, mem.db_path)
+    assert started.wait(timeout=60), "writer never started"
+    # Exclusive restore refuses while writer/parent handles are open;
+    # no crash, no silent loss (F6).
+    with pytest.raises(MemoryUnavailable):
+        MuseMemory.restore(backup, mem.db_path)
     proc.join(timeout=120)
     assert proc.exitcode == 0
     status, ok = queue.get(timeout=10)
-    assert status == "ok"
+    assert status == "ok" and ok == 40
+    db_path = mem.db_path
+    mem.close()
+    restored = MuseMemory.restore(backup, db_path)
     # Every write the writer reported as successful is either in the
     # restored store (written after swap via fresh inode check would have
     # refused, so: in .bak) — never silently gone from both.
