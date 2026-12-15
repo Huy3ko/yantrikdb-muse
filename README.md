@@ -1,22 +1,20 @@
-<p align="center">
-  <img src="assets/muse-logo.png" alt="Muse" width="90">
-  &nbsp;&nbsp;<strong>×</strong>&nbsp;&nbsp;
-  <img src="assets/yantrikdb-logo.png" alt="YantrikDB" width="110">
-</p>
+<div align="center">
 
-<h1 align="center">yantrikdb-muse</h1>
+<img src="assets/muse-logo.png" alt="Muse" height="72">&nbsp;&nbsp;&nbsp;<img src="assets/yantrikdb-logo.png" alt="YantrikDB" height="72">
 
-<p align="center"><strong>Memory that knows what to forget.</strong><br>
-A cognitive memory layer for Muse personal agents — YantrikDB engine<br>
-above the Markdown archive. Conflicts, history, provenance, privacy tiers,<br>
-explainable recall. Local-first, no server, no paid APIs.</p>
+# yantrikdb-muse
 
-<p align="center">
-  <img alt="tests" src="https://img.shields.io/badge/tests-105%2F105%20on%20engine%200.29%20%2B%200.30-brightgreen">
-  <img alt="version" src="https://img.shields.io/badge/version-0.4.1--alpha-blue">
-  <img alt="review" src="https://img.shields.io/badge/independent%20review-accepted-success">
-</p>
+### Memory that knows what to forget.
 
+*A cognitive memory layer for Muse personal agents — the YantrikDB engine<br>above the Markdown archive: conflicts, history, provenance, privacy tiers,<br>explainable recall. Local-first, no server, no paid APIs.*
+
+[![tests](https://img.shields.io/badge/tests-105%2F105%20·%20engine%200.29%20%2B%200.30-2ea44f?style=flat-square)](docs/evaluation.md)
+[![version](https://img.shields.io/badge/version-0.4.1--alpha-0969da?style=flat-square)](CHANGELOG.md)
+[![review](https://img.shields.io/badge/independent%20review-accepted-8250df?style=flat-square)](https://github.com/Huy3ko/yantrikdb-muse/issues/2)
+
+</div>
+
+---
 
 Muse's built-in memory is flat Markdown plus search: always available, but
 without contradiction detection, decay, consolidation, entity graph, or
