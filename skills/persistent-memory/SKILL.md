@@ -56,3 +56,25 @@ Weekly `yantrikdb-muse-maintenance` (runs `think()`; silent when clean).
 Report only real conflicts or stale facts. Respect the proactive budget.
 Markdown export is a snapshot archive, not sync: edits there do not
 propagate back.
+
+## Provenance
+`record` defaults to `--source system`: an agent-written summary is not a
+user statement. Use `--source user` only for facts the user stated
+themselves, never for your own inferences, tool output, or summaries of
+summaries. Repetition is not corroboration: recording the same fact again
+does not make it more true.
+
+## Backup, restore, archive
+`yantrikdb-muse backup <path>` makes a verified snapshot;
+`yantrikdb-muse restore <backup>` validates and swaps atomically and
+refuses foreign/corrupt files — never force it. `export <path>` writes a
+Markdown snapshot archive (normal tier only by default); `import <path>`
+is additive only. Neither is sync.
+
+## Honest limits
+This is pull-only simulation of a lifecycle Muse does not provide: no
+prefetch, no sync hook, no session injection. If you skip recall/record,
+the store cannot help. `digest` is read-only; `think` belongs to weekly
+maintenance (`yantrikdb-muse-maintenance`, silent when clean, exit 2 on
+error — report that, do not retry blindly). Entities
+(`yantrikdb-muse entities`) appear only after maintenance extraction.
