@@ -13,7 +13,8 @@ structured, historical, searchable knowledge.
 
 Muse has no memory lifecycle hooks (no prefetch/sync like Hermes). An
 external store is pull-only: the agent must actively call it. This project
-therefore ships three things together:
+therefore consists of three parts (the skill folder is copied into
+Muse separately; `pip install` provides adapter, CLI and maintenance):
 
 1. **Adapter** (`src/yantrikdb_muse/`) — record / recall / correct / forget /
    history / think / conflicts / digest / stats / backup / restore,
@@ -63,5 +64,5 @@ print(mem.export_markdown()) # portable archive
 
 ## Status
 
-Experimental `v0.2.0-alpha`. Adapter MIT-licensed; the YantrikDB engine is
+Experimental `v0.2.1-alpha`. Adapter MIT-licensed; the YantrikDB engine is
 licensed separately (AGPL-3.0 at time of writing).
