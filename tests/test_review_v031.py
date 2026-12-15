@@ -150,26 +150,76 @@ def test_f2_symlink_alias_shares_lock(tmp_path, mem):
     assert done
 
 
-def test_f1_recall_and_think_block_restore(tmp_path, mem):
+def test_f1_recall_and_think_block_restore(tmp_path, mem, monkeypatch):
+    """Actual in-flight recall/think hold the lock: restore cannot
+    complete (or even refuse) until the operation finishes."""
     mem.record("Version one.")
     backup = mem.backup(tmp_path / "backup.db")
-    for op in (lambda: mem.recall("Version"), mem.think):
-        done = []
+    for method_name, op in (("recall_text", lambda: mem.recall("Version")),
+                            ("think", mem.think)):
+        entered, release = threading.Event(), threading.Event()
+        real_db = mem._db
+        original = getattr(real_db, method_name)
+        def blocking(*args, **kwargs):
+            entered.set()
+            assert release.wait(timeout=30)
+            return original(*args, **kwargs)
+        class _Proxy:
+            def __getattr__(self, name):
+                if name == method_name:
+                    return blocking
+                return getattr(real_db, name)
+        monkeypatch.setattr(mem, "_db", _Proxy())
+        done, op_done = [], []
+        def do_op():
+            op(); op_done.append(True)
         def do_restore():
             try:
                 MuseMemory.restore(backup, mem.db_path)
                 done.append(True)
             except MemoryUnavailable:
                 done.append("refused")
-        # Simulate an in-flight operation holding the contract lock.
-        with mem._store_lock():
-            thread = threading.Thread(target=do_restore)
-            thread.start()
-            time.sleep(0.5)
-            assert not done
-        thread.join(timeout=60)
-        assert done
-        op() if False else None  # ops themselves are lock-wrapped
+        op_thread = threading.Thread(target=do_op)
+        op_thread.start()
+        assert entered.wait(timeout=30), f"{method_name} never entered"
+        restore_thread = threading.Thread(target=do_restore)
+        restore_thread.start()
+        time.sleep(0.5)
+        assert not done, f"restore finished during in-flight {method_name}"
+        assert not op_done
+        release.set()
+        op_thread.join(timeout=60)
+        restore_thread.join(timeout=60)
+        assert op_done
+        # After the operation, restore refuses: mem handle still open.
+        assert done == ["refused"]
+        monkeypatch.setattr(mem, "_db", real_db)
+
+
+def test_acceptance_derived_explicit_tier_cannot_bypass_evidence(mem, monkeypatch):
+    rows = {
+        "src": {"rid": "src", "metadata": {"sensitivity": "private"}},
+    }
+    monkeypatch.setattr(mem, "_raw_row_by_rid", lambda rid: rows.get(rid))
+    derived = {"rid": "d", "metadata": {
+        "sensitivity": "normal", "consolidated_from": ["src"]}}
+    assert mem._effective_sensitivity(derived) == "private"
+    # Explicit stricter tier on derived row still wins upward.
+    rows["src"] = {"rid": "src", "metadata": {"sensitivity": "normal"}}
+    derived["metadata"]["sensitivity"] = "never_proactive"
+    assert mem._effective_sensitivity(derived) == "never_proactive"
+
+
+def test_acceptance_nested_consolidation_depth_cap(mem, monkeypatch):
+    rows = {}
+    for i in range(6):
+        rows[f"r{i}"] = {"rid": f"r{i}", "metadata": {
+            "consolidated_from": [f"r{i+1}"]}}
+    rows["r6"] = {"rid": "r6", "metadata": {"sensitivity": "normal"}}
+    monkeypatch.setattr(mem, "_raw_row_by_rid", lambda rid: rows.get(rid))
+    # Chain deeper than the cap: unknown beyond depth -> private.
+    assert mem._effective_sensitivity(rows["r0"]) == "private"
+    assert mem._effective_sensitivity(rows["r4"]) == "normal"
 
 
 def test_f2_backup_dest_alias_refused(tmp_path, mem):
