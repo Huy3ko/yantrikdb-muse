@@ -1,5 +1,5 @@
 """CLI: yantrikdb-muse record|recall|correct|forget|history|think|
-conflicts|digest|stats|export|import|backup|restore
+conflicts|digest|stats|entities|entity-profile|export|import|backup|restore
 
 Privacy defaults are safe: private and never_proactive records are
 excluded unless --include-private / --include-never-proactive is given.
@@ -60,6 +60,8 @@ def _parser() -> argparse.ArgumentParser:
     cf = add("conflicts"); _privacy_flags(cf)
     d = add("digest"); _privacy_flags(d)
     add("stats")
+    en = add("entities"); en.add_argument("query", nargs="?", default="")
+    ep = add("entity-profile"); ep.add_argument("name")
     e = add("export"); e.add_argument("path"); _privacy_flags(e)
     i = add("import"); i.add_argument("path")
     b = add("backup"); b.add_argument("path")
@@ -101,6 +103,10 @@ def main(argv: list[str] | None = None) -> int:
             out = mem.digest(**priv)
         elif args.cmd == "stats":
             out = mem.stats()
+        elif args.cmd == "entities":
+            out = mem.entities(args.query)
+        elif args.cmd == "entity-profile":
+            out = mem.entity_profile(args.name)
         elif args.cmd == "export":
             Path(args.path).write_text(mem.export_markdown(**priv),
                                        encoding="utf-8")
